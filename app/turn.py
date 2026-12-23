@@ -20,7 +20,7 @@ from app import media
 from app.agenda import agenda_vigente
 from app.config import canonical_identity
 from app.crm import CrmConflict, CrmError, CrmUnreachable
-from app.formato import a_whatsapp
+from app.formato import con_presentacion, para_el_lead
 from app.hostility import ALERT as HOSTILITY_ALERT, hostile_streak
 from app.llm import LlmExhausted
 from app.stall import (
@@ -33,6 +33,7 @@ from app.stall import (
 from app.profile import resolve_profile
 from app.prompt import build_system_prompt, zona_del_negocio
 from app.state import AppContext, BotMessage, InboundMessage, utcnow
+from app.tienda import SCHEMA_BUSCAR
 from app.tools import (
     ToolRuntime,
     con_mover_etapa,
@@ -392,6 +393,7 @@ async def run_turn(
         tz=tz,
         recordatorios=bool(getattr(ctx.crm, "supports_agenda_v2", False)),
         canal=next((m.channel for m in inbound if m.channel), None),
+        tienda=settings.tienda_descripcion if ctx.tienda is not None else None,
     )
     # Se traen más mensajes de los que ve el LLM: el candado de cierre cuenta
     # el hilo COMPLETO del lead, no solo la ventana de contexto.
@@ -493,7 +495,11 @@ async def run_turn(
     # el formato que el lead ve roto (app/formato.py).
     sent = False
     if final_text and final_text.strip():
-        final_text = a_whatsapp(runtime.finalize_reply(final_text.strip()))
+        if settings.presentarse_siempre and not conv.greeted:
+            final_text = con_presentacion(final_text, profile.greeting, profile.agent_name)
+        final_text = para_el_lead(
+            runtime.finalize_reply(final_text.strip()), settings.sin_signos_de_apertura
+        )
     if final_text and final_text.strip():
         sent = await _send(ctx, conv.id, str(crm_conv_id), final_text)
         if sent:
@@ -695,13 +701,13 @@ def _respuesta_invalida(texto: str | None, previos: list[str]) -> str | None:
     # de Markdown suelto («[Agenda](https://…)») no pasa por nota entre
     # corchetes, y una repetición no se escapa por traer otras negritas que
     # el mensaje ya guardado (que se guardó convertido).
-    plano = " ".join(a_whatsapp(texto).split())
+    plano = " ".join(para_el_lead(texto, True).split())
     if re.fullmatch(r"[(\[].*[)\]]", plano):
         return "era una nota interna entre paréntesis"
     # Un «¡Va!» o un «Perfecto 👍» pueden repetirse sin que nadie lo note; un
     # mensaje con contenido repetido entero, no.
     if len(plano) >= REPETICION_MIN and any(
-        plano == " ".join(a_whatsapp(p).split()) for p in previos
+        plano == " ".join(para_el_lead(p, True).split()) for p in previos
     ):
         return "repetía palabra por palabra un mensaje que ya le enviaste"
     return None
@@ -738,7 +744,8 @@ async def _tool_loop(
                     getattr(runtime, "etapas", []),
                 ),
                 getattr(runtime, "_profile", None),
-            ),
+            )
+            + ([SCHEMA_BUSCAR] if ctx.tienda is not None else []),
         )
         if not reply.tool_calls:
             return reply.content  # turno de puro texto

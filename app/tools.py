@@ -28,6 +28,7 @@ from app.crm import (
 from app.dias import nombra_un_dia
 from app.profile import BusinessProfile
 from app.state import AppContext, Conversation, OfferedSlot
+from app.tienda import TiendaNoDisponible
 
 logger = logging.getLogger("nea.tools")
 
@@ -513,6 +514,8 @@ class ToolRuntime:
                 return await self._route_out()
             if name == "handoff":
                 return self._handoff(args)
+            if name == "buscar_producto" and self._ctx.tienda is not None:
+                return await self._buscar_producto(args)
             logger.warning("tools: herramienta desconocida %r", name)
             return {"ok": False, "error": f"herramienta desconocida: {name}"}
         except CrmError as exc:
@@ -530,6 +533,23 @@ class ToolRuntime:
             return {"ok": True, "nota": "sin campos nuevos"}
         await self._ctx.crm.put_ficha(self._crm_conv_id, ficha)
         return {"ok": True}
+
+    async def _buscar_producto(self, args: dict[str, Any]) -> dict[str, Any]:
+        tope = args.get("precio_maximo")
+        tope = float(tope) if isinstance(tope, (int, float)) and tope > 0 else None
+        try:
+            return await self._ctx.tienda.buscar(
+                str(args.get("consulta") or ""), tope, args.get("mas_baratos_primero") is True
+            )
+        except TiendaNoDisponible:
+            return {
+                "ok": False,
+                "error": "tienda_no_disponible",
+                "detalle": (
+                    "ahora no se puede consultar la tienda: no des precio ni "
+                    "existencias de memoria; ofrece que un asesor lo confirme"
+                ),
+            }
 
     async def _move_stage(self, args: dict[str, Any]) -> dict[str, Any]:
         etapa = str(args.get("etapa") or "").strip()
@@ -919,7 +939,12 @@ class ToolRuntime:
         if not data:
             return text
         label = data.get("label") or "el horario acordado"
-        parts = [f"Listo, tu cita quedó confirmada para {label}."]
+        propia = self._ctx.settings.cita_confirmada.strip()
+        parts = [
+            propia.replace("{cita}", str(label))
+            if "{cita}" in propia
+            else f"Listo, tu cita quedó confirmada para {label}."
+        ]
         if data.get("meeting_url"):
             parts.append(f"Enlace de la reunión: {data['meeting_url']}")
         elif data.get("link_pending"):

@@ -35,6 +35,7 @@ from app.multiorg import (
 from app.profile import ProfileProvider
 from app.sender import SenderWorker
 from app.state import AppContext
+from app.tienda import Tienda
 from app.version import commit, version
 from app.webhook_retirado import router as webhook_retirado_router
 
@@ -220,6 +221,7 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
                 llm=_llm_del_arranque(settings, perfil),
                 profile=perfil,
                 registro=registro,
+                tienda=Tienda(settings.tienda_url) if settings.tienda_activa else None,
             )
         c: AppContext = app.state.ctx
 
@@ -278,6 +280,8 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
             await asyncio.gather(*workers, return_exceptions=True)
             if own_resources:
                 await c.crm.aclose()
+                if c.tienda is not None:
+                    await c.tienda.aclose()
                 if c.registro is not None:
                     await c.registro.aclose()
                 await c.store.aclose()

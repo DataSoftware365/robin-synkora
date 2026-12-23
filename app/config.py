@@ -232,6 +232,26 @@ class Settings(BaseSettings):
     # contenedor por negocio.
     crm_organization: str = ""
 
+    # La tienda en línea del negocio (app/tienda.py), solo de consulta. Vacía =
+    # sin tienda: ni la herramienta ni sus reglas existen. No aplica con varias
+    # organizaciones: sería la tienda de una en la boca de todas.
+    tienda_url: str = Field(default="", pattern=r"^$|^https://[^/\s]+(?:/\S*)?$")
+    # De qué es la tienda, para que no la use con lo que no vende.
+    tienda_descripcion: str = ""
+
+    # Quita «¿» y «¡» de lo que se le escribe al lead: así escribe la gente en
+    # el chat, y pedírselo al modelo fallaba en 2 de cada 11 saludos.
+    sin_signos_de_apertura: bool = False
+
+    # Si la primera respuesta no trae el nombre del agente, se le antepone la
+    # presentación del saludo del CRM: que quien escribe sepa que es un asistente
+    # virtual no puede depender de que el modelo se acuerde.
+    presentarse_siempre: bool = False
+
+    # Cómo se confirma una cita recién agendada; `{cita}` es el día y la hora.
+    # Vacía = la frase de siempre.
+    cita_confirmada: str = ""
+
     # Infra
     database_url: str = ""
     # Esquema de Postgres donde viven las tablas de Nea. Vacío = `public`, como
@@ -295,6 +315,10 @@ class Settings(BaseSettings):
         pedir las dos a la vez y dejar sin definir cuál gana.
         """
         return self.cloud_mode and not self.crm_organization.strip()
+
+    @property
+    def tienda_activa(self) -> bool:
+        return bool(self.tienda_url.strip()) and not self.multi_org
 
     @property
     def cloud_mode(self) -> bool:

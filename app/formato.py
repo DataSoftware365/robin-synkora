@@ -97,6 +97,34 @@ def a_whatsapp(texto: str) -> str:
     return _MARCA.sub(lambda m: protegidos[int(m.group(1))], s)
 
 
+_APERTURA = str.maketrans("", "", "¿¡")
+
+
+def para_el_lead(texto: str, sin_apertura: bool = False) -> str:
+    """Lo que sale al chat: WhatsApp y, si el negocio lo pide, sin «¿» ni «¡»."""
+    s = a_whatsapp(texto)
+    return s.translate(_APERTURA).strip() if s and sin_apertura else s
+
+
+_HOLA = re.compile(r"^\s*[¡]?(?:hola|buen[oa]s(?: (?:d[ií]as|tardes|noches))?)\b[\s!,.]*", re.I)
+
+
+def con_presentacion(texto: str, saludo: str | None, nombre: str) -> str:
+    """Antepone la presentación del saludo si la respuesta no dice quién es.
+
+    Solo las frases que afirman: la pregunta del saludo sobra cuando la
+    respuesta ya contesta lo que la persona preguntó.
+    """
+    if not texto or not saludo or nombre.lower() in texto.lower():
+        return texto
+    frases = [f for f in re.split(r"(?<=[.!?])\s+", saludo.strip()) if not f.endswith("?")]
+    presentacion = " ".join(frases)
+    if nombre.lower() not in presentacion.lower():
+        return texto
+    resto = _HOLA.sub("", texto).strip()
+    return f"{presentacion}\n\n{resto[:1].upper()}{resto[1:]}" if resto else presentacion
+
+
 def _enlace(texto: str, destino: str, proteger: Callable[[str], str]) -> str:
     es_telefono = destino.lower().startswith("tel:")
     destino = re.sub(r"^(?:mailto|tel):", "", destino, flags=re.I)

@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any
 
 from app.crm import CrmConflict, CrmError
-from app.formato import a_whatsapp
+from app.formato import para_el_lead
 from app.llm import LlmExhausted
 from app.profile import resolve_profile
 from app.prompt import FOLLOWUP_INSTRUCTION, build_system_prompt, zona_del_negocio
@@ -168,7 +168,9 @@ class FollowupWorker:
             return
         # Igual que el turno: WhatsApp no pinta Markdown (app/formato.py), y
         # el historial guarda lo que el lead de verdad recibió.
-        text = a_whatsapp((reply.content or "").strip())
+        text = para_el_lead(
+            (reply.content or "").strip(), self._ctx.settings.sin_signos_de_apertura
+        )
         if not text:
             logger.warning("followup %s: LLM sin texto — omitido", conv.wa_identity)
             return
